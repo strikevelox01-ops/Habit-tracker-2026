@@ -1,0 +1,286 @@
+import React, { useState, useEffect, createContext, useContext, useMemo } from 'react';
+import { 
+  Dumbbell, 
+  Moon, 
+  Code, 
+  Gamepad2, 
+  Plus, 
+  Check, 
+  Settings, 
+  TrendingUp, 
+  Calendar,
+  X,
+  Flame,
+  LayoutGrid
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+
+// --- 1. GLOBAL STATE MANAGEMENT (The Engine) ---
+const HabitContext = createContext();
+
+export const HabitProvider = ({ children }) => {
+  const [habits, setHabits] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('pro-habit-data');
+      return saved ? JSON.parse(saved) : initialData;
+    }
+    return initialData;
+  });
+
+  const [activeTab, setActiveTab] = useState('Weekly');
+
+  useEffect(() => {
+    localStorage.setItem('pro-habit-data', JSON.stringify(habits));
+  }, [habits]);
+
+  const toggleHabit = (habitId, dayIndex) => {
+    setHabits(prev => prev.map(habit => {
+      if (habit.id === habitId) {
+        const newLogs = [...habit.logs];
+        newLogs[dayIndex] = newLogs[dayIndex] === 1 ? 0 : 1;
+        // Logic: If toggled on, check if we need to increment streak
+        return { ...habit, logs: newLogs };
+      }
+      return habit;
+    }));
+  };
+
+  const addHabit = (newHabit) => {
+    setHabits([...habits, { ...newHabit, id: Date.now(), logs: [0, 0, 0, 0, 0, 0, 0] }]);
+  };
+
+  return (
+    <HabitContext.Provider value={{ habits, toggleHabit, addHabit, activeTab, setActiveTab }}>
+      {children}
+    </HabitContext.Provider>
+  );
+};
+
+// --- 2. SUB-COMPONENTS ---
+
+const StatCard = ({ label, value, icon: Icon, color }) => (
+  <div className="bg-white p-4 rounded-3xl shadow-sm border border-gray-50 flex items-center gap-4">
+    <div className={`p-3 rounded-2xl ${color}`}>
+      <Icon size={20} className="text-gray-700" />
+    </div>
+    <div>
+      <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">{label}</p>
+      <p className="text-xl font-black text-gray-800">{value}</p>
+    </div>
+  </div>
+);
+
+const HabitCard = ({ habit }) => {
+  const { toggleHabit } = useContext(HabitContext);
+  const days = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+
+  return (
+    <motion.div 
+      layout
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      style={{ backgroundColor: habit.bgColor }}
+      className="p-6 rounded-[2.5rem] mb-5 shadow-sm border border-white/50"
+    >
+      <div className="flex justify-between items-start mb-5">
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 bg-white/70 rounded-2xl flex items-center justify-center shadow-inner backdrop-blur-sm">
+             {habit.iconComponent}
+          </div>
+          <div>
+            <h3 className="font-extrabold text-gray-800 text-lg leading-tight">{habit.name}</h3>
+            <div className="flex items-center gap-1 mt-1">
+              <Flame size={14} className="text-orange-500 fill-orange-500" />
+              <span className="text-sm font-bold text-orange-600">{habit.streak} Day Streak</span>
+            </div>
+          </div>
+        </div>
+        <div className="bg-white/40 px-3 py-1 rounded-full border border-white/20">
+          <span className="text-[10px] font-black text-gray-500 uppercase">Everyday</span>
+        </div>
+      </div>
+
+      <div className="flex justify-between items-center px-1">
+        {days.map((day, idx) => (
+          <div key={day} className="flex flex-col items-center gap-3">
+            <span className="text-[11px] font-bold text-gray-500/70">{day}</span>
+            <motion.button
+              whileTap={{ scale: 0.8 }}
+              onClick={() => toggleHabit(habit.id, idx)}
+              style={{ 
+                backgroundColor: habit.logs[idx] ? habit.accentColor : 'rgba(255,255,255,0.4)',
+                boxShadow: habit.logs[idx] ? `0 4px 12px ${habit.accentColor}44` : 'none'
+              }}
+              className={`w-10 h-10 rounded-full flex items-center justify-center border-2 border-white/40 transition-colors duration-300`}
+            >
+              {habit.logs[idx] === 1 && <Check size={18} className="text-white stroke-[3px]" />}
+            </motion.button>
+          </div>
+        ))}
+      </div>
+    </motion.div>
+  );
+};
+
+// --- 3. MODALS ---
+
+const AddHabitModal = ({ isOpen, onClose }) => {
+  const { addHabit } = useContext(HabitContext);
+  const [name, setName] = useState('');
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/20 backdrop-blur-md">
+      <motion.div 
+        initial={{ scale: 0.9, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        className="bg-white w-full max-w-sm rounded-[3rem] p-8 shadow-2xl"
+      >
+        <div className="flex justify-between items-center mb-6">
+          <h2 className="text-2xl font-black text-gray-800">New Habit</h2>
+          <button onClick={onClose} className="p-2 bg-gray-100 rounded-full"><X size={20}/></button>
+        </div>
+        <input 
+          autoFocus
+          className="w-full bg-gray-50 border-2 border-gray-100 rounded-2xl p-4 mb-6 outline-none focus:border-green-300 transition-all font-bold"
+          placeholder="What's the habit?"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button 
+          onClick={() => {
+            if(name) {
+              addHabit({ name, streak: 0, bgColor: '#F0F9FF', accentColor: '#38BDF8', iconComponent: <TrendingUp className="text-blue-500" /> });
+              setName('');
+              onClose();
+            }
+          }}
+          className="w-full bg-green-400 text-white font-black py-4 rounded-2xl shadow-lg shadow-green-200 hover:bg-green-500 transition-all"
+        >
+          Create Habit
+        </button>
+      </motion.div>
+    </div>
+  );
+};
+
+// --- 4. MAIN LAYOUT ---
+
+const HabitRadar = () => {
+  const { habits, activeTab, setActiveTab } = useContext(HabitContext);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  return (
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-24">
+      <div className="max-w-md mx-auto bg-white min-h-screen shadow-[0_0_100px_rgba(0,0,0,0.05)] relative overflow-hidden">
+        
+        {/* Top Navigation */}
+        <header className="px-8 pt-12 pb-6 flex justify-between items-center">
+          <button className="p-3 bg-gray-50 rounded-2xl hover:bg-gray-100 transition-all">
+            <LayoutGrid size={24} className="text-green-500" />
+          </button>
+          <h1 className="text-2xl font-black tracking-tight text-gray-800">Habit Radar</h1>
+          <button className="w-12 h-12 bg-orange-100 rounded-2xl flex items-center justify-center shadow-sm">
+            <span className="text-xl">🏆</span>
+          </button>
+        </header>
+
+        {/* Tab Switcher */}
+        <div className="px-8 mb-8">
+          <div className="bg-gray-50 p-1.5 rounded-[2rem] flex justify-between">
+            {['Today', 'Weekly', 'Overall'].map(tab => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={`flex-1 py-3 rounded-full text-sm font-black transition-all ${
+                  activeTab === tab ? 'bg-white text-green-600 shadow-sm' : 'text-gray-400 hover:text-gray-600'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Dynamic Stats Row (Professional Detail) */}
+        <div className="px-8 grid grid-cols-2 gap-4 mb-8">
+          <StatCard label="Active" value={habits.length} icon={TrendingUp} color="bg-blue-50" />
+          <StatCard label="Score" value="84%" icon={Check} color="bg-green-50" />
+        </div>
+
+        {/* Habit List Section */}
+        <main className="px-6 h-[calc(100vh-350px)] overflow-y-auto no-scrollbar pb-10">
+          <AnimatePresence>
+            {habits.map(habit => (
+              <HabitCard key={habit.id} habit={habit} />
+            ))}
+          </AnimatePresence>
+        </main>
+
+        {/* Bottom Menu Bar */}
+        <nav className="absolute bottom-0 left-0 right-0 bg-white/80 backdrop-blur-xl border-t border-gray-100 px-10 py-6 flex justify-between items-center">
+          <Calendar className="text-green-500 cursor-pointer" />
+          <div 
+            onClick={() => setIsModalOpen(true)}
+            className="w-16 h-16 bg-green-400 rounded-full flex items-center justify-center shadow-xl shadow-green-200 -mt-16 border-8 border-white cursor-pointer hover:scale-110 transition-transform active:scale-95"
+          >
+            <Plus size={32} className="text-white" />
+          </div>
+          <Settings className="text-gray-400 cursor-pointer" />
+        </nav>
+
+        <AddHabitModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+      </div>
+    </div>
+  );
+};
+
+// --- 5. DATA & EXPORT ---
+
+const initialData = [
+  { 
+    id: 1, 
+    name: 'Go to gym', 
+    streak: 6, 
+    bgColor: '#F5F3FF', 
+    accentColor: '#A78BFA', 
+    iconComponent: <Dumbbell className="text-purple-500" />, 
+    logs: [1, 1, 1, 1, 0, 0, 0] 
+  },
+  { 
+    id: 2, 
+    name: 'Morning Meditate', 
+    streak: 18, 
+    bgColor: '#F0FDF4', 
+    accentColor: '#4ADE80', 
+    iconComponent: <Moon className="text-green-500" />, 
+    logs: [1, 1, 1, 1, 1, 1, 0] 
+  },
+  { 
+    id: 3, 
+    name: 'System Coding', 
+    streak: 28, 
+    bgColor: '#FEF2F2', 
+    accentColor: '#F87171', 
+    iconComponent: <Code className="text-red-500" />, 
+    logs: [1, 1, 0, 1, 1, 0, 0] 
+  },
+  { 
+    id: 4, 
+    name: 'Gaming Session', 
+    streak: 1, 
+    bgColor: '#EFF6FF', 
+    accentColor: '#60A5FA', 
+    iconComponent: <Gamepad2 className="text-blue-500" />, 
+    logs: [0, 0, 0, 1, 0, 0, 0] 
+  }
+];
+
+export default function App() {
+  return (
+    <HabitProvider>
+      <HabitRadar />
+    </HabitProvider>
+  );
+}
